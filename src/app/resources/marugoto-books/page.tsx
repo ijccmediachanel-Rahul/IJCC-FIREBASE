@@ -11,6 +11,7 @@ import { db } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isPaidMember } from "@/lib/definitions";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useTranslation } from "@/hooks/use-translation";
 import {
   MemberAccessModal,
@@ -67,8 +68,9 @@ export default function MarugotoBooksPage() {
     if (session) setMemberSession(session);
   }, []);
 
-  const hasMembership = isPaidMember(profile) || !!memberSession;
-  const isLoading = authLoading || loadingProfile;
+  const { isAdmin, loadingAdmin } = useAdminAccess();
+  const hasMembership = isAdmin || isPaidMember(profile) || !!memberSession;
+  const isLoading = authLoading || loadingProfile || loadingAdmin;
 
   if (isLoading) {
     return (

@@ -24,7 +24,8 @@ import {
   VerifiedMemberSession,
 } from "@/components/MemberAccessModal";
 import { Badge } from "@/components/ui/badge";
-import { CheckCircle2, LogOut } from "lucide-react";
+import { CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 
 const allResources = [
   {
@@ -210,7 +211,8 @@ export default function ResourcesPage() {
     };
   }, [user?.email, language, toast]);
 
-  const hasMembership = !!memberSession;
+  const { isAdmin, adminInfo, loadingAdmin } = useAdminAccess();
+  const hasMembership = isAdmin || !!memberSession;
 
   const handleProtectedClick = (resource: any) => {
     setTargetResource(resource);
@@ -322,7 +324,7 @@ export default function ResourcesPage() {
     });
   };
 
-  const isLoading = authLoading || loadingProfile;
+  const isLoading = authLoading || loadingProfile || loadingAdmin;
 
   const visibleResources = allResources.filter(resource => {
       if (!resource.isProtected) return true;
@@ -337,6 +339,29 @@ export default function ResourcesPage() {
           {language === 'ja' ? t('resources_description') : (cmsPage?.description || t('resources_description'))}
         </p>
       </div>
+
+      {/* Authorized Admin Access Banner */}
+      {isAdmin && !memberSession && (
+        <div className="mb-8 p-4 rounded-2xl bg-primary/10 border border-primary/25 flex flex-wrap items-center justify-between gap-3 text-left">
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
+            <div>
+              <div className="font-bold text-sm text-foreground">
+                {language === 'ja' ? '管理者アクセス有効: ' : 'Admin Access Enabled: '}
+                <span className="text-primary">{adminInfo?.name || user?.email}</span>
+                <Badge variant="outline" className="ml-2 text-[10px] uppercase bg-primary/10 border-primary/30 text-primary">
+                  {adminInfo?.role || 'ADMIN'}
+                </Badge>
+              </div>
+              <div className="text-xs text-muted-foreground mt-0.5">
+                {language === 'ja'
+                  ? '管理者アカウントとしてすべての会員限定リソースにアクセスできます。'
+                  : `Signed in as ${user?.email} — Full access to all protected resources is unlocked.`}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Verified Member Session Banner */}
       {memberSession && (

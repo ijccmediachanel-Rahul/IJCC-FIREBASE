@@ -10,6 +10,7 @@ import Link from "next/link";
 import { client } from "@/sanity/lib/client";
 import { groq } from "next-sanity";
 import { isPaidMember } from "@/lib/definitions";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import {
   MemberAccessModal,
   getStoredMemberSession,
@@ -90,8 +91,9 @@ export default function NewsLayout({ children }: { children: React.ReactNode }) 
     fetchProfile();
   }, [user, authLoading]);
 
-  const hasMembership = !!memberSession;
-  const isLoading = authLoading || loadingProfile || loadingCMS;
+  const { isAdmin, loadingAdmin } = useAdminAccess();
+  const hasMembership = isAdmin || !!memberSession;
+  const isLoading = authLoading || loadingProfile || loadingCMS || loadingAdmin;
 
   if (isLoading) {
     return (

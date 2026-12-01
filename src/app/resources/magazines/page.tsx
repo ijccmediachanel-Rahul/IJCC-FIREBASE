@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { doc, getDoc, DocumentData } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { isPaidMember } from "@/lib/definitions";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useTranslation } from "@/hooks/use-translation";
 import {
   MemberAccessModal,
@@ -86,8 +87,9 @@ export default function MagazinesPage() {
     setMemberSession(getStoredMemberSession());
   }, []);
 
-  const hasMembership = isPaidMember(profile) || !!memberSession;
-  const isLoading = authLoading || loadingProfile;
+  const { isAdmin, loadingAdmin } = useAdminAccess();
+  const hasMembership = isAdmin || isPaidMember(profile) || !!memberSession;
+  const isLoading = authLoading || loadingProfile || loadingAdmin;
 
   if (isLoading) {
       return (

@@ -26,6 +26,7 @@ import { STATE_POLICIES, STATE_METADATA, TRIPURA_MEDIA, TRIPURA_QR_CODES, StateP
 import { client } from "@/sanity/lib/client";
 import { groq } from "next-sanity";
 import { isPaidMember } from "@/lib/definitions";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useTranslation } from "@/hooks/use-translation";
 import {
   MemberAccessModal,
@@ -96,8 +97,9 @@ export default function IndianStatePoliciesPage() {
     if (session) setMemberSession(session);
   }, []);
 
-  const hasMembership = isPaidMember(profile) || !!memberSession;
-  const isLoading = authLoading || loadingCMS || (isProtected && loadingProfile);
+  const { isAdmin, loadingAdmin } = useAdminAccess();
+  const hasMembership = isAdmin || isPaidMember(profile) || !!memberSession;
+  const isLoading = authLoading || loadingCMS || loadingAdmin || (isProtected && loadingProfile);
   const isLocked = isProtected === true && !hasMembership;
 
   // Reset category filter when state changes
