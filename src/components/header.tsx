@@ -76,6 +76,11 @@ export function AppHeader() {
 
   const [cmsServices, setCmsServices] = useState<any[]>([]);
   const [socialLinks, setSocialLinks] = useState({ instagram: "", linkedin: "", facebook: "" });
+  const [jesdcMenuOpen, setJesdcMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setJesdcMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     client.fetch(SERVICES_QUERY).then(setCmsServices).catch(() => {});
@@ -189,38 +194,52 @@ export function AppHeader() {
                 {navLinks.map((link) => (
                     <NavigationMenuItem key={link.label} value={link.href}>
                         {link.submenu && link.submenu.length === 1 ? (
-                            <div className="relative group">
+                            <div
+                              className="relative"
+                              onMouseEnter={() => setJesdcMenuOpen(true)}
+                              onMouseLeave={() => setJesdcMenuOpen(false)}
+                            >
                                 <NavigationMenuLink asChild className={cn(
                                     navigationMenuTriggerStyle(),
-                                    "bg-transparent inline-flex items-center gap-1 group-hover:bg-accent group-hover:text-accent-foreground",
+                                    "bg-transparent inline-flex items-center gap-1",
+                                    jesdcMenuOpen && "bg-accent text-accent-foreground",
                                     pathname.startsWith(link.href) && "text-primary"
                                 )}>
-                                    <Link href={link.href}>
+                                    <Link href={link.href} onClick={() => setJesdcMenuOpen(false)}>
                                       <span>{link.label}</span>
-                                      <ChevronDown className="relative top-[1px] ml-1 h-3 w-3 transition duration-200 group-hover:rotate-180" aria-hidden="true" />
+                                      <ChevronDown
+                                        className={cn(
+                                          "relative top-[1px] ml-1 h-3 w-3 transition duration-200",
+                                          jesdcMenuOpen && "rotate-180"
+                                        )}
+                                        aria-hidden="true"
+                                      />
                                     </Link>
                                 </NavigationMenuLink>
-                                <div className="pointer-events-none opacity-0 translate-y-1 group-hover:pointer-events-auto group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150 absolute left-1/2 -translate-x-1/2 top-full pt-1.5 z-50">
-                                  <div className="w-[320px] rounded-md border bg-popover p-2 text-popover-foreground shadow-lg">
-                                    {link.submenu.map((item) => (
-                                      <Link
-                                        key={item.title}
-                                        href={item.href}
-                                        className="block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground"
-                                      >
-                                        <div className="flex items-start gap-x-2.5">
-                                          {item.icon && <div className="mt-0.5 shrink-0">{item.icon}</div>}
-                                          <div className="flex-1">
-                                            <div className="text-sm font-medium leading-none">{item.title}</div>
-                                            <p className="line-clamp-2 text-xs leading-snug text-muted-foreground mt-1.5">
-                                              {item.description}
-                                            </p>
+                                {jesdcMenuOpen && (
+                                  <div className="absolute left-1/2 -translate-x-1/2 top-full pt-1.5 z-50">
+                                    <div className="w-[320px] rounded-md border bg-popover p-2 text-popover-foreground shadow-lg">
+                                      {link.submenu.map((item) => (
+                                        <Link
+                                          key={item.title}
+                                          href={item.href}
+                                          onClick={() => setJesdcMenuOpen(false)}
+                                          className="block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground"
+                                        >
+                                          <div className="flex items-start gap-x-2.5">
+                                            {item.icon && <div className="mt-0.5 shrink-0">{item.icon}</div>}
+                                            <div className="flex-1">
+                                              <div className="text-sm font-medium leading-none">{item.title}</div>
+                                              <p className="line-clamp-2 text-xs leading-snug text-muted-foreground mt-1.5">
+                                                {item.description}
+                                              </p>
+                                            </div>
                                           </div>
-                                        </div>
-                                      </Link>
-                                    ))}
+                                        </Link>
+                                      ))}
+                                    </div>
                                   </div>
-                                </div>
+                                )}
                             </div>
                         ) : link.submenu ? (
                             <>
