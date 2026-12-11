@@ -148,6 +148,21 @@ export const jesdcCentre = defineType({
       description: 'e.g. "Delhi NCR", "West Bengal", "Bihar", "Karnataka"',
     }),
     defineField({
+      name: 'region',
+      title: 'Region (Zone)',
+      type: 'string',
+      description: 'Select the zone for regional filtering. If left empty, it is auto-detected from State/City.',
+      options: {
+        list: [
+          { title: 'North India', value: 'north' },
+          { title: 'East India', value: 'east' },
+          { title: 'West India', value: 'west' },
+          { title: 'South India', value: 'south' },
+        ],
+        layout: 'radio',
+      },
+    }),
+    defineField({
       name: 'address',
       title: 'Full Address with PIN Code',
       type: 'text',

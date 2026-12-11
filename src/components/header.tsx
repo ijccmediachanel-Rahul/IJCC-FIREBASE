@@ -4,7 +4,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Landmark, Menu, Instagram, Linkedin, Facebook, ChevronDown, Mail, Handshake, Briefcase, FileSignature, Globe, Building, School, University, Lightbulb, Zap, LogOut, User } from "lucide-react";
+import { Landmark, Menu, Instagram, Linkedin, Facebook, ChevronDown, Mail, Handshake, Briefcase, FileSignature, Globe, Building, School, University, Lightbulb, Zap, LogOut, User, MapPin, Compass, Layers } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -128,6 +128,17 @@ export function AppHeader() {
       }))
   );
 
+  const jesdcSubmenu = [
+    {
+      href: "/jesdc-centres/all-centres",
+      title: language === 'ja' ? "JESDC センター一覧 (Our Centres)" : "Our Centres",
+      description: language === 'ja'
+        ? "インド各地（北・東・西・南インド）の認定センターを地域・都市別に検索"
+        : "Browse accredited JESDC centres across North, East, West & South India",
+      icon: <MapPin className="text-primary" />,
+    },
+  ];
+
   const navLinks = [
     { href: "/", label: t('navHome') },
     { href: "/about", label: t('navAboutUs') },
@@ -143,7 +154,11 @@ export function AppHeader() {
     },
     { href: "/events", label: t('navEvents') },
     { href: "/resources", label: t('navResources') },
-    { href: "/jesdc-centres", label: t('navJesdcCentres') || "JESDC Centres" },
+    { 
+      href: "/jesdc-centres", 
+      label: t('navJesdcCentres') || "JESDC Centres",
+      submenu: jesdcSubmenu,
+    },
     { href: "/contact", label: t('navContact') },
   ];
   
@@ -173,14 +188,50 @@ export function AppHeader() {
             <NavigationMenuList>
                 {navLinks.map((link) => (
                     <NavigationMenuItem key={link.label} value={link.href}>
-                        {link.submenu ? (
+                        {link.submenu && link.submenu.length === 1 ? (
+                            <div className="relative group">
+                                <NavigationMenuLink asChild className={cn(
+                                    navigationMenuTriggerStyle(),
+                                    "bg-transparent inline-flex items-center gap-1 group-hover:bg-accent group-hover:text-accent-foreground",
+                                    pathname.startsWith(link.href) && "text-primary"
+                                )}>
+                                    <Link href={link.href}>
+                                      <span>{link.label}</span>
+                                      <ChevronDown className="relative top-[1px] ml-1 h-3 w-3 transition duration-200 group-hover:rotate-180" aria-hidden="true" />
+                                    </Link>
+                                </NavigationMenuLink>
+                                <div className="pointer-events-none opacity-0 translate-y-1 group-hover:pointer-events-auto group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150 absolute left-1/2 -translate-x-1/2 top-full pt-1.5 z-50">
+                                  <div className="w-[320px] rounded-md border bg-popover p-2 text-popover-foreground shadow-lg">
+                                    {link.submenu.map((item) => (
+                                      <Link
+                                        key={item.title}
+                                        href={item.href}
+                                        className="block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        <div className="flex items-start gap-x-2.5">
+                                          {item.icon && <div className="mt-0.5 shrink-0">{item.icon}</div>}
+                                          <div className="flex-1">
+                                            <div className="text-sm font-medium leading-none">{item.title}</div>
+                                            <p className="line-clamp-2 text-xs leading-snug text-muted-foreground mt-1.5">
+                                              {item.description}
+                                            </p>
+                                          </div>
+                                        </div>
+                                      </Link>
+                                    ))}
+                                  </div>
+                                </div>
+                            </div>
+                        ) : link.submenu ? (
                             <>
                                 <NavigationMenuTrigger className={cn(
                                   navigationMenuTriggerStyle(),
                                   "bg-transparent",
                                   pathname.startsWith(link.href) && "text-primary"
                                 )}>
-                                    {link.label}
+                                    <Link href={link.href} className="hover:text-inherit">
+                                      {link.label}
+                                    </Link>
                                 </NavigationMenuTrigger>
                                 <NavigationMenuContent>
                                     <ul className="grid w-[400px] gap-3 p-4 md:w-[500px] lg:grid-cols-3 lg:w-[750px]">
@@ -285,16 +336,28 @@ export function AppHeader() {
               </Link>
               <div className="flex flex-col gap-4">
                 {navLinks.map((link) => (
-                  <Link
-                    key={link.label}
-                    href={link.href}
-                    className={cn(
-                      "transition-colors hover:text-primary",
-                      (pathname === link.href || (link.activeHref && pathname === link.activeHref)) ? "text-primary font-semibold" : "text-muted-foreground"
+                  <React.Fragment key={link.label}>
+                    <Link
+                      href={link.href}
+                      className={cn(
+                        "transition-colors hover:text-primary",
+                        (pathname === link.href || (link.activeHref && pathname === link.activeHref)) ? "text-primary font-semibold" : "text-muted-foreground"
+                      )}
+                    >
+                      {link.label}
+                    </Link>
+                    {link.href === "/jesdc-centres" && (
+                      <Link
+                        href="/jesdc-centres/all-centres"
+                        className={cn(
+                          "pl-4 text-sm transition-colors hover:text-primary",
+                          pathname === "/jesdc-centres/all-centres" ? "text-primary font-semibold" : "text-muted-foreground"
+                        )}
+                      >
+                        ↳ {language === 'ja' ? "センター一覧 (Our Centres)" : "Our Centres"}
+                      </Link>
                     )}
-                  >
-                    {link.label}
-                  </Link>
+                  </React.Fragment>
                 ))}
                   <hr className="my-2"/>
                    {!loading && (

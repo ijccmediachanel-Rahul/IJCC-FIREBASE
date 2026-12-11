@@ -424,6 +424,7 @@ export const JESDC_CENTRES_QUERY = groq`
     name,
     cityName,
     stateName,
+    region,
     address,
     coordinatorName,
     phone,

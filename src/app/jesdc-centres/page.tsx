@@ -348,6 +348,59 @@ const matchProgramValue = (input?: string): string => {
   return JESDC_ENROLMENT_PROGRAMS[0].value;
 };
 
+type RegionKey = "all" | "north" | "east" | "west" | "south";
+
+const REGION_OPTIONS: { key: RegionKey; label: string; labelJa: string }[] = [
+  { key: "all", label: "All India", labelJa: "全インド" },
+  { key: "north", label: "North India", labelJa: "北インド" },
+  { key: "east", label: "East India", labelJa: "東インド" },
+  { key: "west", label: "West India", labelJa: "西インド" },
+  { key: "south", label: "South India", labelJa: "南インド" },
+];
+
+function inferCentreRegion(
+  explicitRegion?: string,
+  stateName?: string,
+  cityName?: string
+): Exclude<RegionKey, "all"> {
+  const exp = (explicitRegion || "").toLowerCase().trim();
+  if (exp === "north" || exp === "east" || exp === "west" || exp === "south") {
+    return exp;
+  }
+
+  const text = `${stateName || ""} ${cityName || ""}`.toLowerCase();
+
+  // East & North-East India
+  if (
+    /west bengal|kolkata|bihar|patna|jharkhand|ranchi|odisha|bhubaneswar|assam|dibrugarh|guwahati|sikkim|tripura|meghalaya|manipur|mizoram|nagaland|arunachal/.test(
+      text
+    )
+  ) {
+    return "east";
+  }
+
+  // South India
+  if (
+    /karnataka|bengaluru|bangalore|tamil nadu|chennai|coimbatore|telangana|hyderabad|andhra|visakhapatnam|kerala|kochi|trivandrum|puducherry/.test(
+      text
+    )
+  ) {
+    return "south";
+  }
+
+  // West & Central India
+  if (
+    /maharashtra|mumbai|pune|nagpur|gujarat|ahmedabad|surat|vadodara|goa|madhya pradesh|indore|bhopal|chhattisgarh|raipur/.test(
+      text
+    )
+  ) {
+    return "west";
+  }
+
+  // North India (Delhi NCR, Haryana, UP, Punjab, Rajasthan, UK, HP, J&K, Chandigarh)
+  return "north";
+}
+
 export default function JesdcCentresPage() {
   const { t, language } = useTranslation();
   const { tr, translateBatch } = useAutoTranslate();
@@ -359,7 +412,9 @@ export default function JesdcCentresPage() {
 
   // Filter & Search states for Centres directory
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedRegion, setSelectedRegion] = useState<RegionKey>("all");
   const [selectedCity, setSelectedCity] = useState("all");
+  const [showAllCentres, setShowAllCentres] = useState(false);
 
 
 
@@ -393,8 +448,8 @@ export default function JesdcCentresPage() {
     const fetchData = async () => {
       try {
         const [pageData, centresData] = await Promise.all([
-          client.fetch(JESDC_PAGE_QUERY),
-          client.fetch(JESDC_CENTRES_QUERY),
+          client.fetch(JESDC_PAGE_QUERY, {}, { cache: 'no-store' }),
+          client.fetch(JESDC_CENTRES_QUERY, {}, { cache: 'no-store' }),
         ]);
         if (pageData) setCmsPageData(pageData);
         if (Array.isArray(centresData)) {
@@ -433,10 +488,14 @@ export default function JesdcCentresPage() {
             ? rawImages
             : [getCentreFallbackImage(c.cityName, c.name)];
 
+        const cleanCity = (c.cityName || "").replace(/^["']|["']$/g, "").trim();
+        const cleanState = (c.stateName || "").replace(/^["']|["']$/g, "").trim();
+
         return {
           ...c,
-          cityName: (c.cityName || "").replace(/^["']|["']$/g, "").trim(),
-          stateName: (c.stateName || "").replace(/^["']|["']$/g, "").trim(),
+          cityName: cleanCity,
+          stateName: cleanState,
+          region: inferCentreRegion(c.region, cleanState, cleanCity),
           imageUrl: effectiveImages[0],
           images: effectiveImages,
           programsAvailable:
@@ -463,18 +522,40 @@ export default function JesdcCentresPage() {
       .sort((a: any, b: any) => (a.order ?? 50) - (b.order ?? 50));
   }, [cmsCentres]);
 
-  // Unique cities list for filtering
-  const availableCities = useMemo(() => {
-    const set = new Set<string>();
-    centresList.forEach((c) => {
-      if (c.cityName) set.add(c.cityName.trim());
+  // Counts per region for regional tabs
+  const regionCounts = useMemo(() => {
+    const counts: Record<RegionKey, number> = {
+      all: centresList.length,
+      north: 0,
+      east: 0,
+      west: 0,
+      south: 0,
+    };
+    centresList.forEach((c: any) => {
+      const r = (c.region || inferCentreRegion(undefined, c.stateName, c.cityName)) as Exclude<RegionKey, "all">;
+      counts[r] = (counts[r] || 0) + 1;
     });
-    return Array.from(set);
+    return counts;
   }, [centresList]);
 
-  // Filtered centres by city and search query
+  // Unique cities list scoped to the selected region
+  const availableCities = useMemo(() => {
+    const set = new Set<string>();
+    centresList.forEach((c: any) => {
+      const r = c.region || inferCentreRegion(undefined, c.stateName, c.cityName);
+      if (selectedRegion === "all" || r === selectedRegion) {
+        if (c.cityName) set.add(c.cityName.trim());
+      }
+    });
+    return Array.from(set);
+  }, [centresList, selectedRegion]);
+
+  // Filtered centres by region, city, and search query
   const filteredCentres = useMemo(() => {
-    return centresList.filter((centre) => {
+    return centresList.filter((centre: any) => {
+      const r = centre.region || inferCentreRegion(undefined, centre.stateName, centre.cityName);
+      const matchesRegion = selectedRegion === "all" || r === selectedRegion;
+
       const matchesCity =
         selectedCity === "all" ||
         centre.cityName?.toLowerCase() === selectedCity.toLowerCase();
@@ -488,9 +569,18 @@ export default function JesdcCentresPage() {
         centre.address?.toLowerCase().includes(q) ||
         centre.coordinatorName?.toLowerCase().includes(q);
 
-      return matchesCity && matchesSearch;
+      return matchesRegion && matchesCity && matchesSearch;
     });
-  }, [centresList, selectedCity, searchQuery]);
+  }, [centresList, selectedRegion, selectedCity, searchQuery]);
+
+  // Keep page compact when many centres are added (6 per view, expandable)
+  const INITIAL_VISIBLE_CENTRES = 6;
+  const visibleCentres = useMemo(() => {
+    if (showAllCentres || filteredCentres.length <= INITIAL_VISIBLE_CENTRES) {
+      return filteredCentres;
+    }
+    return filteredCentres.slice(0, INITIAL_VISIBLE_CENTRES);
+  }, [filteredCentres, showAllCentres]);
 
   // Dynamic slides for Top Hero from centresList (supports multiple images per centre)
   const heroSlides = useMemo(() => {
@@ -913,10 +1003,10 @@ export default function JesdcCentresPage() {
                 size="lg"
                 className="w-full sm:w-auto rounded-full bg-accent text-accent-foreground hover:bg-accent/90 font-semibold shadow-md px-6 sm:px-8 transition-transform hover:scale-105"
               >
-                <a href="#centres-directory">
+                <Link href="/jesdc-centres/all-centres">
                   <MapPin className="mr-2 h-4 w-4" />
                   {language === 'ja' ? "最寄りのセンターを探す" : "Find Nearest Centre"}
-                </a>
+                </Link>
               </Button>
 
               <Button
@@ -1020,291 +1110,9 @@ export default function JesdcCentresPage() {
       </section>
 
       {/* ========================================================
-          3. OUR CENTRES DIRECTORY (ONE CARD PER CENTRE + FILTERS)
+          3. DYNAMIC CENTRES & CAMPUS INFRASTRUCTURE MARQUEE
           ======================================================== */}
-      <section id="centres-directory" className="pt-10 sm:pt-16 md:pt-20 pb-4 sm:pb-6 md:pb-8 container mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
-        <div className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-3 mb-8 sm:mb-12">
-          <div className="text-xs uppercase tracking-widest text-accent font-bold">
-            {language === 'ja' ? "全国トレーニング拠点" : "ACCREDITED PAN-INDIA NETWORK"}
-          </div>
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-headline font-bold uppercase tracking-tight text-foreground">
-            {language === 'ja' ? "全国のJESDCセンター" : "Our Centres Directory"}
-          </h2>
-          <p className="text-xs sm:text-base text-muted-foreground italic px-2">
-            {language === 'ja'
-              ? "各センターでは同一基準の高品質な日本語教育、AV教室、図書室、進学・就職指導を提供しています。"
-              : "Locate an accredited centre near you with modern audio-visual classrooms, libraries, and guidance desks."}
-          </p>
-          <div className="w-16 h-1 bg-accent mx-auto mt-2 rounded-full" />
-        </div>
-
-        {/* Search & Filter Toolbar */}
-        <div className="max-w-3xl mx-auto mb-8 sm:mb-12 space-y-3 sm:space-y-4">
-          {/* Clean Search Input */}
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder={language === 'ja' ? "都市名、センター名、住所で検索..." : "Search by city, centre name, or address..."}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-11 pr-10 h-11 sm:h-12 bg-card rounded-full border text-xs sm:text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-primary/20"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                suppressHydrationWarning
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground font-semibold px-2 py-1 rounded-full hover:bg-muted transition-colors cursor-pointer"
-                title="Clear"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          {/* Clean City Filter Pills */}
-          <div suppressHydrationWarning className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              suppressHydrationWarning
-              onClick={() => setSelectedCity("all")}
-              className={cn(
-                "px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer",
-                selectedCity === "all"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-              )}
-            >
-              {language === 'ja' ? "全都市" : "All Cities"} ({centresList.length})
-            </button>
-            {availableCities.map((city) => (
-              <button
-                key={city}
-                type="button"
-                suppressHydrationWarning
-                onClick={() => setSelectedCity(city)}
-                className={cn(
-                  "px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer",
-                  selectedCity.toLowerCase() === city.toLowerCase()
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                )}
-              >
-                {city}
-              </button>
-            ))}
-          </div>
-
-          {(searchQuery || selectedCity !== "all") && (
-            <div suppressHydrationWarning className="text-center pt-1">
-              <button
-                type="button"
-                suppressHydrationWarning
-                onClick={() => {
-                  setSelectedCity("all");
-                  setSearchQuery("");
-                }}
-                className="text-xs text-primary hover:underline font-semibold cursor-pointer px-4 py-1.5 rounded-full bg-muted/60 hover:bg-muted transition-colors"
-              >
-                {language === 'ja' ? "フィルターをクリア" : "Reset Filters"}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Centres Grid */}
-        {filteredCentres.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-            {filteredCentres.map((centre) => (
-              <Card
-                key={centre._id}
-                className="h-full bg-card border border-border shadow-xs hover:shadow-md transition-shadow rounded-lg flex flex-col justify-between overflow-hidden group"
-              >
-                {/* Centre Header */}
-                <CardHeader className="p-5 sm:p-6 pb-2 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-xs font-semibold px-3 py-1">
-                      <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span>{tr(centre.cityName) || "India"}</span>
-                    </span>
-                    {centre.stateName && (
-                      <span className="text-[11px] font-mono font-medium text-muted-foreground uppercase">
-                        {tr(centre.stateName)}
-                      </span>
-                    )}
-                  </div>
-                  <CardTitle className="text-lg sm:text-xl font-bold font-headline leading-tight group-hover:text-primary transition-colors pt-1 min-h-[52px] flex items-center">
-                    {tr(centre.name)}
-                  </CardTitle>
-                </CardHeader>
-
-                {/* Centre Details Body */}
-                <CardContent className="p-5 sm:p-6 pt-2 flex flex-col flex-1 space-y-4 text-xs sm:text-sm">
-                  {/* Address */}
-                  <div className="flex items-start gap-2.5 text-muted-foreground min-h-[40px]">
-                    <MapPin className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                    <p className="leading-relaxed line-clamp-2">
-                      {tr(centre.address) || (language === 'ja' ? "住所情報を確認中" : "Address details being updated.")}
-                    </p>
-                  </div>
-
-                  {/* Coordinator & Contact */}
-                  <div className="space-y-2 pt-2 border-t">
-                    {centre.coordinatorName && (
-                      <div className="flex items-center gap-2.5">
-                        <Users2 className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <span className="font-semibold text-foreground truncate">
-                          {tr(centre.coordinatorName)}
-                        </span>
-                      </div>
-                    )}
-                    {centre.phone && (
-                      <div className="flex items-center gap-2.5">
-                        <Phone className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <a
-                          href={`tel:${centre.phone.replace(/[^0-9+]/g, "")}`}
-                          className="text-foreground hover:text-primary font-medium hover:underline"
-                        >
-                          {centre.phone}
-                        </a>
-                      </div>
-                    )}
-                    {centre.email && (
-                      <div className="flex items-center gap-2.5">
-                        <Mail className="h-4 w-4 text-primary shrink-0" />
-                        <a
-                          href={`mailto:${centre.email}`}
-                          className="text-foreground hover:text-primary truncate hover:underline"
-                        >
-                          {centre.email}
-                        </a>
-                      </div>
-                    )}
-                    {centre.timings && (
-                      <div className="flex items-center gap-2.5 text-muted-foreground">
-                        <Clock className="h-4 w-4 shrink-0" />
-                        <span>{tr(centre.timings)}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Programs Available */}
-                  {centre.programsAvailable && centre.programsAvailable.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t">
-                      <div className="text-[11px] uppercase tracking-wider font-bold text-muted-foreground">
-                        {language === 'ja' ? "開講プログラム" : "Programs Available"}
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        {centre.programsAvailable.map((prog: string, pI: number) => (
-                          <div
-                            key={pI}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-muted text-[11px] font-medium text-foreground/90 w-fit"
-                          >
-                            <Check className="h-3 w-3 text-primary shrink-0" />
-                            <span>{tr(prog)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Facilities */}
-                  {centre.facilities && centre.facilities.length > 0 && (
-                    <div className="space-y-1.5 pt-2 border-t">
-                      <div className="text-[11px] uppercase tracking-wider font-bold text-muted-foreground">
-                        {language === 'ja' ? "設備・環境" : "Facilities"}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {centre.facilities.map((fac: string, fI: number) => (
-                          <span
-                            key={fI}
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/5 text-[10px] font-medium text-primary border border-primary/20"
-                          >
-                            • {tr(fac)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Upcoming Batch & Seats Banner (Always pinned to bottom) */}
-                  {(centre.upcomingBatchDate || centre.availableSeats) && (
-                    <div className="mt-auto pt-3">
-                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200">
-                        <div className="flex items-center gap-2">
-                          <Calendar className="h-4 w-4 text-amber-600 shrink-0" />
-                          <span>
-                            {language === 'ja' ? "次回開講日:" : "Batch:"} <strong>{tr(centre.upcomingBatchDate) || (language === 'ja' ? "受付中" : "Enrolling")}</strong>
-                          </span>
-                        </div>
-                        {centre.availableSeats && (
-                          <span className="font-semibold text-[11px] bg-background px-2.5 py-0.5 rounded-full border border-amber-500/30">
-                            {tr(centre.availableSeats)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-
-                {/* Footer Action Buttons */}
-                <CardFooter className="p-4 sm:p-6 pt-3 border-t bg-muted/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mt-auto">
-                  <Button
-                    size="sm"
-                    onClick={() => handleOpenEnquiry(centre)}
-                    className="w-full sm:flex-1 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-xs"
-                  >
-                    <Send className="mr-1.5 h-3.5 w-3.5" />
-                    {language === 'ja' ? "受講申込・相談" : "Enquire Now"}
-                  </Button>
-                  {centre.googleMapUrl && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      asChild
-                      className="w-full sm:w-auto rounded-full text-xs font-medium shrink-0 justify-center"
-                    >
-                      <a href={centre.googleMapUrl} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                        {language === 'ja' ? "地図" : "Directions"}
-                      </a>
-                    </Button>
-                  )}
-                </CardFooter>
-              </Card>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-12 sm:py-16 px-4 bg-muted/20 rounded-lg border border-dashed max-w-xl mx-auto space-y-3">
-            <MapPin className="h-10 w-10 mx-auto text-muted-foreground/40" />
-            <h3 className="text-base sm:text-lg font-bold text-foreground font-headline">
-              {language === 'ja' ? "センターが見つかりませんでした" : "No Centres Match Your Search"}
-            </h3>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              {language === 'ja'
-                ? "都市フィルターをリセットするか、中央ヘルプラインにお問い合わせください。"
-                : "Try resetting your city filter or search query, or contact our Central Helpline."}
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-full px-6"
-              onClick={() => {
-                setSelectedCity("all");
-                setSearchQuery("");
-              }}
-            >
-              Reset Filters
-            </Button>
-          </div>
-        )}
-
-        {/* ========================================================
-            3.5. DYNAMIC CENTRES & CAMPUS INFRASTRUCTURE MARQUEE
-            (Infinite moving cards like Sunlit Consultants - fully dynamic & bright)
-            ======================================================== */}
-        <div className="mt-8 sm:mt-10 pt-6 sm:pt-8 border-t overflow-hidden">
+      <section className="py-10 sm:py-14 border-t overflow-hidden">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4 sm:mb-6 px-4 sm:px-6 max-w-7xl mx-auto">
             <div className="space-y-1.5">
@@ -1324,10 +1132,11 @@ export default function JesdcCentresPage() {
 
             {/* Quick Centre Count Badge */}
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="rounded-full px-4 py-1.5 text-xs font-semibold text-foreground border-border bg-card shadow-xs inline-flex items-center gap-1.5">
+              <Link href="/jesdc-centres/all-centres" className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-primary border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-colors shadow-xs">
                 <MapPin className="h-3.5 w-3.5 text-primary" />
-                <span>{centresList.length} {language === 'ja' ? "拠点展開中" : "Active Centres"}</span>
-              </Badge>
+                <span>{centresList.length} {language === 'ja' ? "拠点展開中 — 全て見る" : "Active Centres — View All"}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
 
@@ -1367,8 +1176,7 @@ export default function JesdcCentresPage() {
               ))}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
       {/* ========================================================
           4. WHY JESDC? (Harmonized with Home page Key Features)

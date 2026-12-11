@@ -129,8 +129,8 @@ export default function EventsPage() {
     async function fetchEvents() {
       try {
         const [eventsData, pageData] = await Promise.all([
-          client.fetch(EVENTS_QUERY),
-          client.fetch(EVENTS_PAGE_QUERY)
+          client.fetch(EVENTS_QUERY, {}, { cache: 'no-store' }),
+          client.fetch(EVENTS_PAGE_QUERY, {}, { cache: 'no-store' })
         ]);
         if (eventsData && eventsData.length > 0) {
           setCmsEvents(eventsData);
