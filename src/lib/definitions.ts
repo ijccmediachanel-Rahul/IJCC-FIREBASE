@@ -149,3 +149,15 @@ export const RazorpayVerificationSchema = z.object({
   razorpay_payment_id: z.string(),
   razorpay_signature: z.string(),
 });
+
+export const SiteAssistantOutputSchema = z.object({
+  responseText: z.string(),
+  suggestedAction: z
+    .object({
+      label: z.string(),
+      href: z.string(),
+    })
+    .optional(),
+});
+
+export type SiteAssistantOutput = z.infer<typeof SiteAssistantOutputSchema>;
